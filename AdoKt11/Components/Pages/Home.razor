@@ -1,7 +1,281 @@
 ﻿@page "/"
+@using AdoKt11.Services
+@rendermode InteractiveServer
+@inject BouncyCastleTextEncryptionService BouncyCastleService
+@inject LibsodiumTextEncryptionService LibsodiumService
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Encryption Workbench</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="container py-4">
+	<h1>Encryption</h1>
 
-Welcome to your new app.
+	<section class="algorithm-section mt-4">
+		<h2>Bouncy Castle</h2>
+
+		<h3 class="mt-4">Encrypt</h3>
+		<div class="encrypt-grid mt-3">
+			<label for="bc-plain">Input:</label>
+			<textarea id="bc-plain" rows="4" @bind="BouncyState.PlainText" @bind:event="oninput"></textarea>
+
+			<label for="bc-encrypt-key">Key:</label>
+			<input id="bc-encrypt-key" @bind="BouncyState.EncryptionPassphrase" @bind:event="oninput"/>
+
+			<label for="bc-output">Encrypted:</label>
+			<span id="bc-output" class="output-text">@BouncyState.EncryptedResult</span>
+
+			@if (!string.IsNullOrEmpty(BouncyState.EncryptionError))
+			{
+				<span></span>
+				<div class="error-text">@BouncyState.EncryptionError</div>
+			}
+		</div>
+
+		<h3 class="mt-5">Decrypt</h3>
+		<div class="encrypt-grid mt-3">
+			<label for="bc-input-encrypted">Encrypted:</label>
+			<textarea id="bc-input-encrypted" rows="4" @bind="BouncyState.EncryptedInput" @bind:event="oninput"></textarea>
+
+			<label for="bc-decrypt-key">Key:</label>
+			<input id="bc-decrypt-key" @bind="BouncyState.DecryptionPassphrase" @bind:event="oninput"/>
+
+			<label for="bc-decrypted">Decrypted:</label>
+			<span id="bc-decrypted" class="output-text">@BouncyState.DecryptedResult</span>
+
+			@if (!string.IsNullOrEmpty(BouncyState.DecryptionError))
+			{
+				<span></span>
+				<div class="error-text">@BouncyState.DecryptionError</div>
+			}
+		</div>
+	</section>
+
+	<div class="section-separator"></div>
+
+	<section class="algorithm-section mt-5">
+		<h2>libsodium</h2>
+
+		<h3 class="mt-4">Encrypt</h3>
+		<div class="encrypt-grid mt-3">
+			<label for="sodium-plain">Input:</label>
+			<textarea id="sodium-plain" rows="4" @bind="SodiumState.PlainText" @bind:event="oninput"></textarea>
+
+			<label for="sodium-encrypt-key">Key:</label>
+			<input id="sodium-encrypt-key" @bind="SodiumState.EncryptionPassphrase" @bind:event="oninput"/>
+
+			<label for="sodium-output">Encrypted:</label>
+			<span id="sodium-output" class="output-text">@SodiumState.EncryptedResult</span>
+
+			@if (!string.IsNullOrEmpty(SodiumState.EncryptionError))
+			{
+				<span></span>
+				<div class="error-text">@SodiumState.EncryptionError</div>
+			}
+		</div>
+
+		<h3 class="mt-5">Decrypt</h3>
+		<div class="encrypt-grid mt-3">
+			<label for="sodium-input-encrypted">Encrypted:</label>
+			<textarea id="sodium-input-encrypted" rows="4" @bind="SodiumState.EncryptedInput" @bind:event="oninput"></textarea>
+
+			<label for="sodium-decrypt-key">Key:</label>
+			<input id="sodium-decrypt-key" @bind="SodiumState.DecryptionPassphrase" @bind:event="oninput"/>
+
+			<label for="sodium-decrypted">Decrypted:</label>
+			<span id="sodium-decrypted" class="output-text">@SodiumState.DecryptedResult</span>
+
+			@if (!string.IsNullOrEmpty(SodiumState.DecryptionError))
+			{
+				<span></span>
+				<div class="error-text">@SodiumState.DecryptionError</div>
+			}
+		</div>
+	</section>
+</div>
+
+@code {
+	private CryptoWorkbenchState BouncyState = null!;
+	private CryptoWorkbenchState SodiumState = null!;
+
+	protected override void OnInitialized()
+	{
+		BouncyState = new CryptoWorkbenchState(
+			plainText => BouncyCastleService.Encrypt(plainText, BouncyState.EncryptionPassphrase),
+			cipherText => BouncyCastleService.Decrypt(cipherText, BouncyState.DecryptionPassphrase),
+			"Unable to encrypt with Bouncy Castle. Check the text and passphrase.",
+			"Unable to decrypt with Bouncy Castle. Verify the payload and passphrase."
+		);
+
+		SodiumState = new CryptoWorkbenchState(
+			plainText => LibsodiumService.Encrypt(plainText, SodiumState.EncryptionPassphrase),
+			cipherText => LibsodiumService.Decrypt(cipherText, SodiumState.DecryptionPassphrase),
+			"Unable to encrypt with libsodium. Check the text and passphrase.",
+			"Unable to decrypt with libsodium. Verify the payload and passphrase."
+		);
+	}
+
+	private sealed class CryptoWorkbenchState
+	{
+		private readonly Func<string, string> _encrypt;
+		private readonly Func<string, string> _decrypt;
+		private readonly string _encryptErrorMessage;
+		private readonly string _decryptErrorMessage;
+		private string _plainText = string.Empty;
+		private string _encryptionPassphrase = string.Empty;
+		private string _decryptionPassphrase = string.Empty;
+		private string _encryptedInput = string.Empty;
+
+		public CryptoWorkbenchState(
+			Func<string, string> encrypt,
+			Func<string, string> decrypt,
+			string encryptErrorMessage,
+			string decryptErrorMessage
+		)
+		{
+			_encrypt = encrypt;
+			_decrypt = decrypt;
+			_encryptErrorMessage = encryptErrorMessage;
+			_decryptErrorMessage = decryptErrorMessage;
+		}
+
+		public string PlainText
+		{
+			get => _plainText;
+			set
+			{
+				_plainText = value;
+				RefreshEncryption();
+			}
+		}
+
+		public string EncryptionPassphrase
+		{
+			get => _encryptionPassphrase;
+			set
+			{
+				_encryptionPassphrase = value;
+				RefreshEncryption();
+			}
+		}
+
+		public string DecryptionPassphrase
+		{
+			get => _decryptionPassphrase;
+			set
+			{
+				_decryptionPassphrase = value;
+				RefreshDecryption();
+			}
+		}
+
+		public string EncryptedInput
+		{
+			get => _encryptedInput;
+			set
+			{
+				_encryptedInput = value;
+				RefreshDecryption();
+			}
+		}
+
+		public string EncryptedResult { get; private set; } = string.Empty;
+		public string DecryptedResult { get; private set; } = string.Empty;
+		public string EncryptionError { get; private set; } = string.Empty;
+		public string DecryptionError { get; private set; } = string.Empty;
+
+		private void RefreshEncryption()
+		{
+			if (string.IsNullOrWhiteSpace(PlainText) || string.IsNullOrWhiteSpace(EncryptionPassphrase))
+			{
+				EncryptedResult = string.Empty;
+				EncryptionError = string.Empty;
+				return;
+			}
+
+			try
+			{
+				EncryptedResult = _encrypt(PlainText);
+				EncryptionError = string.Empty;
+			}
+			catch
+			{
+				EncryptedResult = string.Empty;
+				EncryptionError = _encryptErrorMessage;
+			}
+		}
+
+		private void RefreshDecryption()
+		{
+			if (string.IsNullOrWhiteSpace(EncryptedInput) || string.IsNullOrWhiteSpace(DecryptionPassphrase))
+			{
+				DecryptedResult = string.Empty;
+				DecryptionError = string.Empty;
+				return;
+			}
+
+			try
+			{
+				DecryptedResult = _decrypt(EncryptedInput);
+				DecryptionError = string.Empty;
+			}
+			catch
+			{
+				DecryptedResult = string.Empty;
+				DecryptionError = _decryptErrorMessage;
+			}
+		}
+	}
+
+}
+
+<style>
+	.algorithm-section {
+		max-width: 56rem;
+	}
+
+	.section-separator {
+		height: 1px;
+		max-width: 56rem;
+		margin: 2rem 0;
+		background: #000;
+	}
+
+	.encrypt-grid {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: start;
+		gap: 0.5rem 1rem;
+		max-width: 56rem;
+	}
+
+	h2,
+	h3 {
+		font-weight: 400;
+	}
+
+	textarea,
+	input {
+		width: 100%;
+	}
+
+	textarea {
+		font-family: monospace;
+		font-size: 0.85rem;
+	}
+
+	.output-text {
+		user-select: all;
+		word-break: break-all;
+		min-height: 1.5rem;
+	}
+
+	.error-text {
+		color: #b23f24;
+		font-size: 0.9rem;
+	}
+
+	@@media (max-width: 720px) {
+		.encrypt-grid {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

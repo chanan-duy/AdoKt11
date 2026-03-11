@@ -1,4 +1,5 @@
 using AdoKt11.Components;
+using AdoKt11.Services;
 
 namespace AdoKt11;
 
@@ -10,6 +11,8 @@ public class Program
 
 		builder.Services.AddRazorComponents()
 			.AddInteractiveServerComponents();
+		builder.Services.AddSingleton<BouncyCastleTextEncryptionService>();
+		builder.Services.AddSingleton<LibsodiumTextEncryptionService>();
 
 		var app = builder.Build();
 
